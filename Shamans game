@@ -1,0 +1,405 @@
+
+import pygame
+import random
+import sys
+import math
+
+pygame.init()
+
+# FULL SCREEN
+screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+W, H = screen.get_size()
+pygame.display.set_caption("SHABANS GAME")
+clock = pygame.time.Clock()
+
+# COLOURS
+WHITE = (255, 255, 255)
+BLACK = (12, 14, 18)
+ROAD = (48, 49, 53)
+GRASS = (20, 105, 35)
+BLUE = (15, 105, 245)
+RED = (210, 25, 35)
+GOLD = (255, 190, 0)
+DARK_GOLD = (160, 95, 0)
+GLASS = (65, 145, 185)
+GLASS_DARK = (20, 55, 75)
+
+font = pygame.font.SysFont(None, max(28, W // 12))
+big_font = pygame.font.SysFont(None, max(55, W // 7))
+
+# ROAD AND LANES
+LANE = W / 3
+
+# CAR SIZE
+CW = int(W * 0.19)
+CH = int(H * 0.105)
+
+player_x = W // 2 - CW // 2
+player_y = int(H * 0.70)
+speed = W * 0.009
+
+# GAME OBJECTS
+traffic = []
+coins = []
+score = 0
+coin_count = 0
+best_score = 0
+started = False
+game_over = False
+
+road_offset = 0
+traffic_timer = 0
+coin_timer = 0
+spin = 0
+
+# TOUCH BUTTONS
+BW = int(W * 0.26)
+BH = int(H * 0.075)
+BY = int(H * 0.87)
+
+left_btn = pygame.Rect(int(W * 0.07), BY, BW, BH)
+right_btn = pygame.Rect(int(W * 0.67), BY, BW, BH)
+
+
+def draw_sports_car(x, y, colour):
+    x, y = int(x), int(y)
+
+    # Wheels
+    wheel_w = max(7, int(CW * 0.13))
+    wheel_h = int(CH * 0.22)
+
+    for wy in (0.18, 0.66):
+        pygame.draw.rect(
+            screen, BLACK,
+            (x - wheel_w // 2, y + int(CH * wy),
+             wheel_w, wheel_h), border_radius=4
+        )
+        pygame.draw.rect(
+            screen, BLACK,
+            (x + CW - wheel_w // 2, y + int(CH * wy),
+             wheel_w, wheel_h), border_radius=4
+        )
+
+    # Side mirrors
+    mirror_w = max(5, int(CW * 0.12))
+    pygame.draw.ellipse(
+        screen, colour,
+        (x - mirror_w, y + int(CH * 0.28),
+         mirror_w + 3, int(CH * 0.12))
+    )
+    pygame.draw.ellipse(
+        screen, colour,
+        (x + CW - 3, y + int(CH * 0.28),
+         mirror_w + 3, int(CH * 0.12))
+    )
+
+    # Main body
+    body = pygame.Rect(x, y, CW, CH)
+    pygame.draw.rect(screen, colour, body, border_radius=int(CW * 0.25))
+
+    # Bonnet
+    pygame.draw.ellipse(
+        screen, colour,
+        (x + int(CW * 0.12), y + 2,
+         int(CW * 0.76), int(CH * 0.37))
+    )
+
+    # Front grille
+    pygame.draw.rect(
+        screen, BLACK,
+        (x + int(CW * 0.34), y + int(CH * 0.04),
+         int(CW * 0.32), max(3, int(CH * 0.04))),
+        border_radius=3
+    )
+
+    # Front windscreen
+    pygame.draw.polygon(
+        screen, GLASS,
+        [
+            (x + int(CW * 0.23), y + int(CH * 0.29)),
+            (x + int(CW * 0.77), y + int(CH * 0.29)),
+            (x + int(CW * 0.70), y + int(CH * 0.49)),
+            (x + int(CW * 0.30), y + int(CH * 0.49))
+        ]
+    )
+
+    # Roof
+    pygame.draw.polygon(
+        screen, colour,
+        [
+            (x + int(CW * 0.30), y + int(CH * 0.49)),
+            (x + int(CW * 0.70), y + int(CH * 0.49)),
+            (x + int(CW * 0.75), y + int(CH * 0.69)),
+            (x + int(CW * 0.25), y + int(CH * 0.69))
+        ]
+    )
+
+    # Rear window
+    pygame.draw.polygon(
+        screen, GLASS_DARK,
+        [
+            (x + int(CW * 0.25), y + int(CH * 0.70)),
+            (x + int(CW * 0.75), y + int(CH * 0.70)),
+            (x + int(CW * 0.68), y + int(CH * 0.87)),
+            (x + int(CW * 0.32), y + int(CH * 0.87))
+        ]
+    )
+
+    # Headlights
+    light_w = max(5, int(CW * 0.19))
+    pygame.draw.rect(
+        screen, WHITE,
+        (x + 3, y + int(CH * 0.04), light_w, max(4, int(CH * 0.07))),
+        border_radius=3
+    )
+    pygame.draw.rect(
+        screen, WHITE,
+        (x + CW - light_w - 3, y + int(CH * 0.04),
+         light_w, max(4, int(CH * 0.07))),
+        border_radius=3
+    )
+
+    # Rear lights
+    pygame.draw.rect(
+        screen, RED,
+        (x + 4, y + int(CH * 0.91),
+         light_w, max(4, int(CH * 0.06)))
+    )
+    pygame.draw.rect(
+        screen, RED,
+        (x + CW - light_w - 4, y + int(CH * 0.91),
+         light_w, max(4, int(CH * 0.06)))
+    )
+
+
+def draw_coin(x, y):
+    radius = max(9, int(W * 0.035))
+    coin_width = max(4, int(abs(math.cos(spin)) * radius))
+
+    pygame.draw.ellipse(
+        screen, DARK_GOLD,
+        (int(x) - coin_width, int(y) - radius,
+         coin_width * 2, radius * 2)
+    )
+    pygame.draw.ellipse(
+        screen, GOLD,
+        (int(x) - max(2, coin_width - 3),
+         int(y) - radius + 3,
+         max(4, coin_width * 2 - 6),
+         radius * 2 - 6)
+    )
+
+    if coin_width > 5:
+        pygame.draw.circle(
+            screen, WHITE,
+            (int(x), int(y)), 2
+        )
+
+
+def draw_road():
+    global road_offset
+
+    screen.fill(GRASS)
+    pygame.draw.rect(screen, ROAD, (0, 0, W, H))
+
+    pygame.draw.line(screen, WHITE, (5, 0), (5, H), 7)
+    pygame.draw.line(screen, WHITE, (W - 5, 0), (W - 5, H), 7)
+
+    road_offset += max(5, int(H * 0.008))
+    if road_offset >= 90:
+        road_offset = 0
+
+    for y in range(-90, H, 90):
+        y += road_offset
+        pygame.draw.rect(
+            screen, WHITE,
+            (W // 3 - 3, y, 6, 45)
+        )
+        pygame.draw.rect(
+            screen, WHITE,
+            (2 * W // 3 - 3, y, 6, 45)
+        )
+
+
+def draw_buttons():
+    pygame.draw.rect(screen, BLUE, left_btn, border_radius=16)
+    pygame.draw.rect(screen, BLUE, right_btn, border_radius=16)
+
+    a = font.render("LEFT", True, WHITE)
+    b = font.render("RIGHT", True, WHITE)
+
+    screen.blit(a, a.get_rect(center=left_btn.center))
+    screen.blit(b, b.get_rect(center=right_btn.center))
+
+
+def message(txt, y, fnt, colour=WHITE):
+    img = fnt.render(txt, True, colour)
+    screen.blit(img, img.get_rect(center=(W // 2, y)))
+
+
+def reset_game():
+    global player_x, traffic, coins, score, coin_count
+    global started, game_over, traffic_timer, coin_timer, road_offset
+
+    player_x = W // 2 - CW // 2
+    traffic = []
+    coins = []
+    score = 0
+    coin_count = 0
+    started = True
+    game_over = False
+    traffic_timer = 0
+    coin_timer = 0
+    road_offset = 0
+
+
+def main():
+    global player_x, score, coin_count, game_over
+    global traffic_timer, coin_timer, spin, best_score
+
+    running = True
+    left = False
+    right = False
+
+    while running:
+        dt = clock.tick(60)
+
+        for event in pygame.event.get():
+
+            if event.type == pygame.QUIT:
+                running = False
+
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    running = False
+
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                pos = event.pos
+
+                if not started or game_over:
+                    reset_game()
+                else:
+                    left = left_btn.collidepoint(pos)
+                    right = right_btn.collidepoint(pos)
+
+            if event.type == pygame.MOUSEBUTTONUP:
+                left = False
+                right = False
+
+            if event.type == pygame.FINGERDOWN:
+                pos = (int(event.x * W), int(event.y * H))
+
+                if not started or game_over:
+                    reset_game()
+                else:
+                    left = left_btn.collidepoint(pos)
+                    right = right_btn.collidepoint(pos)
+
+            if event.type == pygame.FINGERUP:
+                left = False
+                right = False
+
+        draw_road()
+
+        if started and not game_over:
+
+            if left:
+                player_x -= speed * 2
+            if right:
+                player_x += speed * 2
+
+            player_x = max(10, min(W - CW - 10, player_x))
+
+            traffic_timer += dt
+            coin_timer += dt
+
+            # Spawn traffic
+            if traffic_timer > 1100:
+                lane = random.randint(0, 2)
+                tx = int((lane + 0.5) * LANE - CW / 2)
+                traffic.append([tx, -CH, random.choice([BLUE, RED])])
+                traffic_timer = 0
+
+            # Spawn coins
+            if coin_timer > 1400:
+                lane = random.randint(0, 2)
+                cx = int((lane + 0.5) * LANE)
+                coins.append([cx, -30])
+                coin_timer = 0
+
+            # Move traffic
+            for car in traffic[:]:
+                car[1] += max(5, H * 0.007)
+
+                if car[1] > H:
+                    traffic.remove(car)
+                    score += 1
+
+                enemy = pygame.Rect(
+                    car[0] + 5, car[1] + 5, CW - 10, CH - 10
+                )
+                player = pygame.Rect(
+                    player_x + 5, player_y + 5, CW - 10, CH - 10
+                )
+
+                if enemy.colliderect(player):
+                    game_over = True
+                    best_score = max(best_score, score)
+
+            # Move and collect coins
+            spin += 0.15
+
+            for coin in coins[:]:
+                coin[1] += max(5, H * 0.007)
+
+                if coin[1] > H:
+                    coins.remove(coin)
+                    continue
+
+                coin_rect = pygame.Rect(
+                    coin[0] - 18, coin[1] - 18, 36, 36
+                )
+                player_rect = pygame.Rect(
+                    player_x, player_y, CW, CH
+                )
+
+                if coin_rect.colliderect(player_rect):
+                    coins.remove(coin)
+                    coin_count += 1
+                    score += 10
+
+        # Draw cars
+        for car in traffic:
+            draw_sports_car(car[0], car[1], car[2])
+
+        # Draw coins
+        for coin in coins:
+            draw_coin(coin[0], coin[1])
+
+        # Player car
+        draw_sports_car(player_x, player_y, BLUE)
+
+        # HUD
+        screen.blit(font.render("SCORE: " + str(score), True, WHITE), (15, 15))
+        screen.blit(font.render("COINS: " + str(coin_count), True, GOLD), (15, 50))
+        screen.blit(font.render("BEST: " + str(best_score), True, WHITE), (15, 85))
+
+        draw_buttons()
+
+        if not started:
+            message("SHABANS GAME", H // 3, big_font)
+            message("TAP TO START", H // 2, font)
+
+        if game_over:
+            message("GAME OVER", H // 3, big_font, RED)
+            message("SCORE: " + str(score), H // 2, font)
+            message("COINS: " + str(coin_count), H // 2 + 50, font, GOLD)
+            message("TAP TO RESTART", H // 2 + 110, font)
+
+        pygame.display.flip()
+
+    pygame.quit()
+    sys.exit()
+
+
+main()
